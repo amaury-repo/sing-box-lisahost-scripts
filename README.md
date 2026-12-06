@@ -6,7 +6,6 @@
 
 - [`deploy-sing-box-final.sh`](./deploy-sing-box-final.sh)：在满足前置条件的 Ubuntu 22.04 IPv4 VPS 上安装 sing-box，设置 VLESS Reality 与 Hysteria2、UDP 端口跳跃、2G Swap、若干 sysctl 参数及 systemd 服务，并生成 Mihomo 节点配置。
 - [`check-sing-box-final.sh`](./check-sing-box-final.sh)：检查部署配置、服务、监听端口、nftables 规则、网络参数、Swap、证书及 UFW 状态。
-- [`docs/USAGE.md`](./docs/USAGE.md)：前置条件、操作步骤、检查范围与安全注意事项。
 
 ## LisaHost
 
@@ -28,12 +27,22 @@ curl -fL --proto '=https' --tlsv1.2 -o deploy-sing-box-final.sh https://raw.gith
 curl -fL --proto '=https' --tlsv1.2 -o check-sing-box-final.sh https://raw.githubusercontent.com/amaury-repo/sing-box-lisahost-scripts/main/check-sing-box-final.sh && chmod 700 check-sing-box-final.sh && bash ./check-sing-box-final.sh
 ```
 
-更详细说明见 [`docs/USAGE.md`](./docs/USAGE.md)。
+## 适用范围与部署前检查
 
-## 重要限制与系统影响
+部署脚本要求 Ubuntu 22.04、root 权限、IPv4，并要求 TCP/UDP 443 及 UDP 50000–51000 端口可用。脚本在部署前检查本地监听端口，并在 `/etc/sing-box/config.json` 已存在、sing-box 已运行或 nftables 已存在 `inet singbox_hy2hop` 表时停止，以避免覆盖相关对象。还需要能访问软件源和脚本依赖的外部服务。LisaHost 的套餐、镜像或网络配置可能不同；请先核对 VPS 实际条件。本仓库不承诺其他供应商或未验证 VPS 配置兼容。
 
-部署脚本要求 Ubuntu 22.04、root 权限、IPv4，并要求 TCP/UDP 443 及 UDP 50000–51000 端口可用。它会安装软件包并添加 sing-box 软件源，写入 `/etc/sing-box/`、systemd 和 sysctl 配置，配置 nftables，并可能创建 `/swapfile` 和修改 `/etc/fstab`。检测到已有配置、运行中的 sing-box 或同名 nftables 表时会停止；脚本没有自动回滚功能。
+## 部署脚本的实际操作
 
-脚本不会修改 UFW 或云厂商安全组。部署输出并不代表客户端连通性已验证。该项目只记录此 LisaHost 适配的当前实现，不承诺其他供应商或 VPS 配置兼容。
+脚本会安装依赖并添加 sing-box 官方 APT 软件源，安装 sing-box；生成 VLESS Reality 与 Hysteria2 配置及随机认证信息，并生成 Hysteria2 自签名证书；写入 `/etc/sing-box/`、systemd 和 sysctl 配置，配置 nftables UDP 端口跳跃及相关服务；尝试设置 2G Swap，在 `/swapfile` 不存在时创建并可能写入 `/etc/fstab`；启用并启动 `sing-box` 与 `sing-box-hop`；最后生成 Mihomo 节点配置到 `/root/mihomo-proxies.yaml`，权限为 `0600`。如果内核不支持 BBR，脚本会跳过 BBR 设置并告警。具体行为以脚本代码为准。
 
-> 请勿把生成的 `/root/mihomo-proxies.yaml`、真实密码、私钥、令牌或个人服务器信息提交到仓库。
+这些操作会改变服务器状态，脚本没有自动回滚功能。若执行中断，应先查看错误输出与主机状态，不要盲目重复执行或删除现有规则。
+
+## 部署后巡检
+
+可在部署完成或系统重启后，以 root 身份运行快速开始中的巡检命令。`check-sing-box-final.sh` 检查 `/etc/sing-box/config.json` 及若干预期值、sing-box 和 `sing-box-hop` 服务状态、TCP/UDP 443 监听、nftables 跳跃表与规则、BBR/FQ 和缓冲区参数、Swap、Hysteria2 证书有效期和证书/私钥匹配，以及 UFW 状态。
+
+存在失败项时脚本以非零状态退出；无失败项时以零状态退出（可能仍有警告）。巡检只覆盖脚本所列项目，不执行客户端端到端连通性测试，不检查云厂商安全组。脚本不会修改 UFW 或云安全组；请按实际网络要求自行核对防火墙规则。部署显示完成不代表客户端已验证连接成功。
+
+## 凭据安全
+
+部署脚本在 VPS 本地生成密钥和密码。生成的 `/root/mihomo-proxies.yaml` 含客户端连接凭据，不要提交到公开仓库或发送到不可信渠道。公开仓库只应包含脚本和文档，不应包含真实密码、私钥、令牌或个人服务器敏感信息。
