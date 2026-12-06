@@ -1,79 +1,56 @@
-# 使用说明
+# LisaHost VPS 使用说明
 
-本文档对应仓库中的 `deploy-sing-box-final.sh` 与 `check-sing-box-final.sh`。请在目标 VPS 上运行；它们不是本机客户端安装程序。
+本说明仅描述仓库中现有 `deploy-sing-box-final.sh` 与 `check-sing-box-final.sh` 的行为。它们是针对 LisaHost VPS 使用场景的个人脚本，不是通用 VPS 部署器；脚本本身明确只接受 Ubuntu 22.04 与 IPv4。不同 LisaHost 套餐、镜像或网络环境仍应先核对实际系统、端口与资源情况，仓库未提供对所有实例配置的兼容性保证。
 
-## 适用范围与前置条件
+LisaHost 服务信息/推广链接：<https://lisahost.com/aff.php?aff=17652>。该链接由仓库维护者提供，可能包含推广归因。
 
-部署脚本明确要求：
+## 部署前检查
 
-- Ubuntu 22.04；其他发行版或版本会被脚本拒绝。
-- IPv4 公网地址。脚本先尝试从 `https://api.ipify.org` 获取公网 IPv4；获取失败时会提示手动输入，并验证输入为全局 IPv4 地址。
-- 以 root 身份运行，具备安装 APT 软件包、写入系统目录、调整 sysctl、配置 nftables 与 systemd 服务的权限。
-- TCP 443、UDP 443，以及 UDP 50000–51000 端口范围没有冲突。脚本在部署前检查这些本地监听端口。
-- 目标机可以访问软件源和脚本使用的外部地址。
+- 确认目标主机是 Ubuntu 22.04，并可通过 IPv4 访问公网。
+- 以 root 身份执行。脚本需要安装软件、写入系统目录、修改 sysctl、配置 nftables 和 systemd。
+- 确认 TCP 443、UDP 443、UDP 50000–51000 未被现有监听程序占用。
+- 脚本会因 `/etc/sing-box/config.json` 已存在、sing-box 已运行或 nftables 已存在 `inet singbox_hy2hop` 表而停止。不要为了强行运行而盲目删除已有配置或规则。
+- 确认可以接受下文列出的主机修改；部署期间需要访问软件源和脚本使用的外部服务。
 
-脚本还要求 `/etc/sing-box/config.json` 不存在、sing-box 服务当前未运行，并且 nftables 中不存在 `inet singbox_hy2hop` 表；发现这些现有对象时会停止以避免覆盖。
+## 推荐运行方式
 
-## 部署步骤
-
-1. 先审阅 `deploy-sing-box-final.sh`，确认目标系统与操作内容符合预期。部署会改变系统状态，不要在不清楚影响的主机上直接执行。
-2. 在 VPS 上取得仓库并进入目录：
+1. 先在 GitHub 页面阅读完整的 `deploy-sing-box-final.sh`，检查其系统写入和网络规则变更。以下示例下载后即执行；仅在审阅确认后运行。
+2. 以 root 身份在 VPS 上运行：
 
    ```bash
-   git clone https://github.com/amaury-repo/sing-box-ubuntu-deploy.git
-   cd sing-box-ubuntu-deploy
+   curl -fL --proto '=https' --tlsv1.2 -o deploy-sing-box-final.sh https://raw.githubusercontent.com/amaury-repo/sing-box-lisahost-scripts/main/deploy-sing-box-final.sh && chmod 700 deploy-sing-box-final.sh && bash ./deploy-sing-box-final.sh
    ```
 
-3. 以 root 身份执行：
+   若当前登录用户不是 root，可先用 `sudo -i` 切换到 root shell，再执行上述命令。命令各段以 `&&` 连接，只有前一步成功才会继续。
+3. 部署脚本会尝试自动获取公网 IPv4；获取失败时会提示输入，并检查输入的地址。
+4. 完成后按终端提示，在服务器本地读取 `/root/mihomo-proxies.yaml`。文件权限由脚本设为 `0600`，内容包括客户端连接凭据；请勿提交到公开仓库，也不要发到不可信渠道。
+5. 根据实际连接需求，在 LisaHost 管理面板和服务器系统中检查所需入站端口的安全策略。脚本不会设置云平台安全组，也不会改写 UFW 规则。
 
-   ```bash
-   sudo bash deploy-sing-box-final.sh
-   ```
+## 部署脚本所做的工作
 
-   如果已切换到 root shell，也可以运行 `bash deploy-sing-box-final.sh`。
-4. 脚本输出客户端配置文件路径 `/root/mihomo-proxies.yaml`。该文件含 VLESS UUID、Hysteria2 密码和混淆密码等连接凭据；仅在可信环境中查看和传输，不要提交到 Git 仓库或公开粘贴。
-5. 按实际网络环境检查 VPS 主机防火墙与云平台安全组。脚本会在 UFW 已启用时给出提醒，但不会更改 UFW 或云安全组规则。
+脚本当前会：
 
-## 部署脚本实际执行的主要操作
+- 安装依赖并添加 sing-box 官方 APT 软件源、安装 sing-box。
+- 生成 VLESS Reality 与 Hysteria2 入站配置及随机认证信息，并生成 Hysteria2 自签名 TLS 证书。
+- 写入 sing-box 配置和证书，生成 Mihomo 节点文件 `/root/mihomo-proxies.yaml`。
+- 尝试设置 2G Swap；如果 `/swapfile` 已存在则不覆盖。新建时会配置 `/etc/fstab`。
+- 写入并应用 `/etc/sysctl.d/99-sing-box.conf` 中的参数。若当前内核不支持 BBR，会跳过设置并输出警告。
+- 创建用于 UDP 50000–51000 转发到 UDP 443 的 nftables 规则及 `sing-box-hop` systemd 服务，之后启用并启动相关服务。
 
-- 使用 APT 安装基础依赖，并添加 sing-box 官方软件源后安装 sing-box。
-- 生成 VLESS Reality 和 Hysteria2 配置及随机认证信息；为 Hysteria2 生成自签名证书。
-- 在 `/etc/sing-box/` 下写入服务配置、证书和 UDP 跳跃 nftables 规则文件，并创建 `sing-box-hop` systemd 单元。
-- 尝试创建并启用 2G `/swapfile`；若文件已存在则不覆盖，并提示检查现有 Swap。必要时把挂载条目追加到 `/etc/fstab`。
-- 写入 `/etc/sysctl.d/99-sing-box.conf` 并应用其中的内核参数；如果内核不支持 BBR，会跳过 BBR 设置并告警。
-- 启用并启动 `sing-box` 和 `sing-box-hop` 服务。
-- 生成 Mihomo 节点配置到 `/root/mihomo-proxies.yaml`，文件权限设为 `0600`。
+部署会改变服务器状态，包含安装软件包及修改系统配置。脚本没有自动回滚功能；执行中断后应检查脚本输出和主机状态再处理。
 
-具体行为以脚本当前代码为准；如脚本后续变化，请同步检查本说明。
+## 部署后巡检
 
-## 运行部署后巡检
-
-部署脚本末尾会输出部署阶段检查信息；独立的巡检脚本可在部署后或系统重启后再次运行：
+巡检脚本可在部署完成后或重启后，以 root 身份在脚本所在目录运行：
 
 ```bash
-sudo bash check-sing-box-final.sh
+curl -fL --proto '=https' --tlsv1.2 -o check-sing-box-final.sh https://raw.githubusercontent.com/amaury-repo/sing-box-lisahost-scripts/main/check-sing-box-final.sh && chmod 700 check-sing-box-final.sh && bash ./check-sing-box-final.sh
 ```
 
-巡检需要目标机上已有部署配置和相应命令、服务，并检查：
+脚本检查 sing-box 配置和预期值、两个 systemd 服务状态、TCP/UDP 443 监听、nftables 端口跳跃表、BBR/FQ 和缓冲区参数、Swap、Hysteria2 证书有效期及证书/私钥匹配，并检查 UFW 状态。存在失败项时返回非零退出码；无失败项时返回零，可能仍报告警告。
 
-- `/etc/sing-box/config.json` 是否存在、能否通过 `sing-box check`，以及若干预期配置项；
-- `sing-box`、`sing-box-hop` 服务是否运行并启用；
-- TCP 与 UDP 443 监听；
-- `inet singbox_hy2hop` 表及 UDP 50000–51000 转发至 443 的规则；
-- BBR、FQ、swappiness、接收和发送缓冲区参数；
-- 总 Swap 容量与 `/swapfile` 是否启用；
-- 配置中证书和私钥是否存在、是否匹配、证书是否至少还有 30 天有效期、私钥文件权限；
-- UFW 是否存在及其状态。UFW 启用时仅提醒检查规则，不代表脚本验证了云安全组或端到端连通性。
-
-巡检脚本汇总通过、警告和失败数量：有失败项时以非零状态退出；无失败项时以零状态退出（存在警告会单独报告）。这只是脚本所列检查项的结果，不是客户端连通性测试或安全审计。
-
-## 故障排查提示
-
-- 若提示端口占用，先查明占用进程与服务用途，再决定是否调整；不要盲目停止现有服务。
-- 若 BBR 不可用，脚本可能因内核不支持而跳过；巡检对非 BBR 状态会报告失败。
-- 若巡检提示防火墙警告，分别检查主机防火墙与云平台安全组的规则。脚本不会替你更改这些规则。
-- 如果部署中途失败，先查看终端的具体错误以及对应服务状态；脚本并未提供自动回滚功能。
+巡检范围以脚本代码为准；它不执行客户端端到端连通性测试，也不检查云厂商安全组规则。UFW 启用时脚本仅提醒确认规则，不会修改防火墙。
 
 ## 凭据与公开仓库
 
-仓库中的脚本会在目标服务器本地生成随机密钥和密码，源码本身不需要包含这些运行时凭据。部署后的 `/root/mihomo-proxies.yaml` 是敏感客户端配置，不要上传到公开仓库、工单或聊天记录。提交更改前确认没有加入真实密钥、密码、令牌、私钥或个人服务器信息。
+部署脚本在 VPS 本地生成密钥和密码。公开仓库只应保存脚本和文档，不应保存运行后生成的 `/root/mihomo-proxies.yaml` 或任何真实连接凭据、私钥、令牌及服务器专属敏感数据。推广 URL 是维护者提供的公开链接，不是脚本运行所需配置。

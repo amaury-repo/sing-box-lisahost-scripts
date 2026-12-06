@@ -1,42 +1,39 @@
-# sing-box Ubuntu 22.04 部署与巡检
+# LisaHost VPS 专用 sing-box 部署与巡检脚本
 
-这份仓库包含一份部署脚本和一份部署后巡检脚本，面向 **Ubuntu 22.04、IPv4 VPS**。部署脚本配置 sing-box 的 VLESS Reality 与 Hysteria2 入站，并建立 Hysteria2 UDP 端口跳跃规则；巡检脚本用于检查配置和主机上的服务、端口、网络及证书状态。
+本仓库中的部署与巡检脚本是为 LisaHost VPS 使用场景编写的个人适配脚本，不是通用的一键安装程序。代码明确限定 Ubuntu 22.04 和 IPv4，并使用固定端口、网络参数和服务设置；其他主机或系统未经验证，请勿视为受支持。
 
-## 文件
+## 内容
 
-- [`deploy-sing-box-final.sh`](./deploy-sing-box-final.sh)：安装官方 sing-box 稳定版，生成服务端配置和自签名 Hysteria2 证书，设置 2G Swap 与部分网络参数，配置 nftables UDP 端口跳跃，生成 Mihomo 节点配置并启动服务。
-- [`check-sing-box-final.sh`](./check-sing-box-final.sh)：检查 `/etc/sing-box/config.json`、sing-box 与端口跳跃 systemd 服务、TCP/UDP 443、nftables 规则、BBR/FQ 与缓冲区参数、Swap、Hysteria2 证书及 UFW 状态，并汇总通过、警告和失败项。
-- [`docs/USAGE.md`](./docs/USAGE.md)：前置条件、运行步骤、脚本影响范围及检查项说明。
+- [`deploy-sing-box-final.sh`](./deploy-sing-box-final.sh)：在满足前置条件的 Ubuntu 22.04 IPv4 VPS 上安装 sing-box，设置 VLESS Reality 与 Hysteria2、UDP 端口跳跃、2G Swap、若干 sysctl 参数及 systemd 服务，并生成 Mihomo 节点配置。
+- [`check-sing-box-final.sh`](./check-sing-box-final.sh)：检查部署配置、服务、监听端口、nftables 规则、网络参数、Swap、证书及 UFW 状态。
+- [`docs/USAGE.md`](./docs/USAGE.md)：前置条件、操作步骤、检查范围与安全注意事项。
 
-## 快速使用
+## LisaHost
 
-先将仓库克隆到目标 VPS，并检查脚本内容：
+如需了解或购买 LisaHost 服务，可使用此推广链接：<https://lisahost.com/aff.php?aff=17652>。这是用户提供的推广链接；使用该链接可能产生推广归因。
 
-```bash
-git clone https://github.com/amaury-repo/sing-box-ubuntu-deploy.git
-cd sing-box-ubuntu-deploy
-less deploy-sing-box-final.sh
-```
+## 快速开始
 
-确认目标主机符合前置条件且接受脚本的系统修改后，以 root 身份运行部署脚本。若当前用户有 sudo 权限，可执行：
+在目标 VPS 上先检查并下载部署脚本，然后以 root 身份执行（若普通用户有 sudo 权限，可用 `sudo -i` 切换到 root）：
 
 ```bash
-sudo bash deploy-sing-box-final.sh
+curl -fL --proto '=https' --tlsv1.2 -o deploy-sing-box-final.sh https://raw.githubusercontent.com/amaury-repo/sing-box-lisahost-scripts/main/deploy-sing-box-final.sh && chmod 700 deploy-sing-box-final.sh && bash ./deploy-sing-box-final.sh
 ```
 
-脚本结束后，根据输出提示在服务器上查看 Mihomo 配置，并运行部署后巡检：
+该命令会立即执行下载后的脚本。运行前请先在 GitHub 阅读脚本，确认代码与 VPS 状态符合预期；不要对未经审阅的远程脚本直接执行 `curl | bash`。
+
+脚本完成后，服务器上的 `/root/mihomo-proxies.yaml` 含连接凭据，只应在可信环境中读取和传输。部署后巡检脚本的手动运行方式：
 
 ```bash
-sudo cat /root/mihomo-proxies.yaml
-sudo bash check-sing-box-final.sh
+curl -fL --proto '=https' --tlsv1.2 -o check-sing-box-final.sh https://raw.githubusercontent.com/amaury-repo/sing-box-lisahost-scripts/main/check-sing-box-final.sh && chmod 700 check-sing-box-final.sh && bash ./check-sing-box-final.sh
 ```
 
-更完整的说明见 [`docs/USAGE.md`](./docs/USAGE.md)。
+更详细说明见 [`docs/USAGE.md`](./docs/USAGE.md)。
 
-## 重要说明
+## 重要限制与系统影响
 
-部署会安装软件包、添加 sing-box APT 源、写入 `/etc/sing-box/` 和 systemd 配置、修改 sysctl 设置；在 `/swapfile` 不存在时创建并启用 2G Swap，还会写入 `/etc/fstab`；并创建名为 `singbox_hy2hop` 的 nftables 表和相关 systemd 服务。请先审阅脚本并确认主机状态。脚本检测到已有 sing-box 配置、运行中的 sing-box 或同名 nftables 表时会停止，避免覆盖相关现有对象。
+部署脚本要求 Ubuntu 22.04、root 权限、IPv4，并要求 TCP/UDP 443 及 UDP 50000–51000 端口可用。它会安装软件包并添加 sing-box 软件源，写入 `/etc/sing-box/`、systemd 和 sysctl 配置，配置 nftables，并可能创建 `/swapfile` 和修改 `/etc/fstab`。检测到已有配置、运行中的 sing-box 或同名 nftables 表时会停止；脚本没有自动回滚功能。
 
-脚本不会修改 UFW 或云厂商安全组规则。请根据实际客户端连接需要自行检查主机防火墙和云平台入站规则。脚本报告“部署完成”不等于客户端连接已经实测成功。
+脚本不会修改 UFW 或云厂商安全组。部署输出并不代表客户端连通性已验证。该项目只记录此 LisaHost 适配的当前实现，不承诺其他供应商或 VPS 配置兼容。
 
-> 客户端配置文件包含连接凭据，脚本将其写到 `/root/mihomo-proxies.yaml` 并设为仅 root 可读。不要公开分享该文件或提交真实凭据。
+> 请勿把生成的 `/root/mihomo-proxies.yaml`、真实密码、私钥、令牌或个人服务器信息提交到仓库。
