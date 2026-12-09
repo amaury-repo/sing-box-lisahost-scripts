@@ -2,8 +2,6 @@
 
 本仓库中的部署与巡检脚本是为 LisaHost VPS 使用场景编写的个人适配脚本，不是通用的一键安装程序。代码明确限定 Ubuntu 22.04 和 IPv4，并使用固定端口、网络参数和服务设置；其他主机或系统未经验证，请勿视为受支持。
 
-优惠码: TS-CBP205DQJE
-
 ## 内容
 
 - [`deploy-sing-box-final.sh`](./deploy-sing-box-final.sh)：在满足前置条件的 Ubuntu 22.04 IPv4 VPS 上安装 sing-box，设置 VLESS Reality 与 Hysteria2、UDP 端口跳跃、2G Swap、若干 sysctl 参数及 systemd 服务，并生成 Mihomo 节点配置。
@@ -11,7 +9,7 @@
 
 ## LisaHost
 
-如需了解或购买 LisaHost 服务，可使用此推广链接：<https://lisahost.com/aff.php?aff=17652>。这是用户提供的推广链接；使用该链接可能产生推广归因。
+如需了解或购买 LisaHost 服务，可使用此推广链接：<https://lisahost.com/aff.php?aff=17652>。优惠码: TS-CBP205DQJE
 
 ## 快速开始
 
